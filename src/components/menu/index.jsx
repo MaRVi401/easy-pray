@@ -8,13 +8,13 @@ export const menus = [
     path: "/quran",
     color: "bg-blue-500"
   },
-  {
-    title: "Hadits",
-    desc: "Cari ribuan hadits shahih",
-    icon: <BookText className="w-7 h-7" />,
-    path: "/hadits",
-    color: "bg-amber-500"
-  },
+  // {
+  //   title: "Hadits",
+  //   desc: "Cari ribuan hadits shahih",
+  //   icon: <BookText className="w-7 h-7" />,
+  //   path: "/hadits",
+  //   color: "bg-amber-500"
+  // },
   {
     title: "Jadwal Sholat",
     desc: "Waktu sholat sesuai lokasi",
