@@ -1,8 +1,28 @@
-import { Sparkles, Navigation, BookOpen } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Sparkles, Navigation, BookOpen, Clock, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { menus } from '../../components/menu';
+import { getJadwalByLokasi } from '../../api/sholat';
+import { useHitungMundurSholat } from '../../hooks/useHitungMundurSholat';
+import { bacaLokasi, formatHitungMundur, labelZonaWaktu } from '../../utils/waktuSholat';
 
 export default function LandingPage() {
+  // Lokasi tersimpan dari halaman Jadwal Sholat; Home tidak meminta izin GPS sendiri
+  const [lokasi] = useState(bacaLokasi);
+  const [sholat, setSholat] = useState(null); // { jadwal, lokasi, timeZone }
+  const status = useHitungMundurSholat(sholat?.jadwal, sholat?.timeZone);
+
+  useEffect(() => {
+    if (!lokasi) return;
+    let aktif = true;
+    getJadwalByLokasi(lokasi).then((hasil) => {
+      if (aktif && hasil) setSholat(hasil);
+    });
+    return () => {
+      aktif = false;
+    };
+  }, [lokasi]);
+
   return (
     <div className="min-h-screen bg-slate-50 font-sans">
       {/* Hero Section */}
@@ -42,6 +62,39 @@ export default function LandingPage() {
             <h2 className="text-base md:text-lg font-bold leading-tight">
               Sudahkah Anda Beribadah Hari Ini?
             </h2>
+
+            {/* Hitung mundur sholat berikutnya */}
+            {status ? (
+              <Link
+                to="/jadwal-sholat"
+                className="mt-4 pt-4 border-t border-white/20 flex items-center gap-3 group/sholat"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-[9px] font-black uppercase tracking-[0.2em] text-emerald-100 truncate">
+                    Menuju {status.berikut.name}{status.berikut.besok && " besok"} &middot; {sholat.lokasi}
+                  </p>
+                  <p role="timer" className="text-3xl font-black tabular-nums tracking-tighter leading-tight">
+                    {formatHitungMundur(status.berikut.sisaDetik)}
+                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-lg font-black tabular-nums leading-none">{status.berikut.time}</p>
+                  <p className="text-[9px] font-bold uppercase tracking-widest text-emerald-100 mt-1">
+                    {labelZonaWaktu(sholat.timeZone) || "pukul"}
+                  </p>
+                </div>
+                <ChevronRight className="w-4 h-4 shrink-0 text-emerald-100 group-hover/sholat:translate-x-1 transition-transform" />
+              </Link>
+            ) : !lokasi && (
+              <Link
+                to="/jadwal-sholat"
+                className="mt-4 pt-4 border-t border-white/20 flex items-center gap-2 text-xs font-bold text-emerald-50 hover:text-white transition-colors"
+              >
+                <Clock className="w-3.5 h-3.5" />
+                Lihat waktu sholat di lokasimu
+                <ChevronRight className="w-3.5 h-3.5 ml-auto" />
+              </Link>
+            )}
           </div>
         </div>
       </header>
