@@ -1,40 +1,53 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getSholatByCoords, searchCity, getSholatByCityId } from "../../api/sholat";
+import { searchCity, getJadwalByLokasi } from "../../api/sholat";
+import { useHitungMundurSholat } from "../../hooks/useHitungMundurSholat";
+import { bacaLokasi, formatHitungMundur, labelZonaWaktu, simpanLokasi } from "../../utils/waktuSholat";
 import { ArrowLeft, Search, MapPin, Clock, Loader2, Calendar, X, Sparkles } from "lucide-react";
 
+const KOTA_DEFAULT = { type: "city", id: "1301" }; // Jakarta
+
+// 3 angka desimal (~100 m) sudah cukup untuk jadwal sholat
+const bulatkan = (n) => Math.round(n * 1000) / 1000;
+
 export default function Sholat() {
-  const [jadwal, setJadwal] = useState(null);
-  const [locationName, setLocationName] = useState("Mencari Lokasi...");
+  const [data, setData] = useState(null); // { jadwal, lokasi, timeZone }
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [searchResults, setSearchResults] = useState([]);
 
+  const jadwal = data?.jadwal;
+  const status = useHitungMundurSholat(jadwal, data?.timeZone);
+
   // 1. Ambil lokasi otomatis saat pertama kali load
   useEffect(() => {
+    let aktif = true;
+
+    const muat = async (lokasi, simpan) => {
+      const hasil = await getJadwalByLokasi(lokasi);
+      if (!aktif) return;
+      if (hasil) {
+        setData(hasil);
+        if (simpan) simpanLokasi(lokasi);
+      }
+      setLoading(false);
+    };
+
+    // GPS ditolak / tidak ada: pakai lokasi terakhir, atau Jakarta
+    const cadangan = () => muat(bacaLokasi() ?? KOTA_DEFAULT, false);
+
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          const { latitude, longitude } = pos.coords;
-          const data = await getSholatByCoords(latitude, longitude);
-          if (data) {
-            setJadwal(data.timings);
-            // Membersihkan nama lokasi agar lebih rapi
-            const cleanedLoc = data.location.includes('/') 
-              ? data.location.split('/')[1].replace('_', ' ') 
-              : data.location;
-            setLocationName(cleanedLoc);
-            setLoading(false);
-          }
-        },
-        () => {
-          // Jika GPS ditolak, default ke Jakarta
-          handleSelectCity({ id: "1301", lokasi: "Jakarta" });
-        }
+        (pos) => muat({ type: "coords", lat: bulatkan(pos.coords.latitude), lng: bulatkan(pos.coords.longitude) }, true),
+        cadangan
       );
     } else {
-      handleSelectCity({ id: "1301", lokasi: "Jakarta" });
+      cadangan();
     }
+
+    return () => {
+      aktif = false;
+    };
   }, []);
 
   // 2. Fungsi cari kota
@@ -54,10 +67,11 @@ export default function Sholat() {
     setLoading(true);
     setSearch("");
     setSearchResults([]);
-    const data = await getSholatByCityId(city.id);
-    if (data) {
-      setJadwal(data.jadwal);
-      setLocationName(data.lokasi);
+    const lokasi = { type: "city", id: city.id };
+    const hasil = await getJadwalByLokasi(lokasi);
+    if (hasil) {
+      setData(hasil);
+      simpanLokasi(lokasi);
     }
     setLoading(false);
   };
@@ -146,7 +160,7 @@ export default function Sholat() {
                   <MapPin size={32} strokeWidth={2.5} />
                 </div>
                 <div>
-                  <h2 className="text-2xl sm:text-3xl font-black text-slate-800 uppercase tracking-tight leading-none mb-2">{locationName}</h2>
+                  <h2 className="text-2xl sm:text-3xl font-black text-slate-800 uppercase tracking-tight leading-none mb-2">{data?.lokasi ?? "Lokasi tidak diketahui"}</h2>
                   <div className="flex items-center justify-center sm:justify-start gap-2 text-slate-400 font-bold text-[10px] sm:text-xs uppercase tracking-[0.2em]">
                     <Calendar size={14} className="text-emerald-500" /> 
                     {new Date().toLocaleDateString('id-ID', { dateStyle: 'full' })}
@@ -158,26 +172,59 @@ export default function Sholat() {
               </div>
             </div>
 
+            {/* Hitung Mundur Sholat Berikutnya */}
+            {status && (
+              <div className="max-w-2xl mx-auto bg-gradient-to-br from-emerald-600 to-emerald-800 text-white p-6 sm:p-8 rounded-[2rem] sm:rounded-[3rem] shadow-xl text-center relative overflow-hidden">
+                <div className="absolute top-0 right-0 -mt-10 -mr-10 w-40 h-40 bg-white/10 rounded-full blur-3xl"></div>
+                <p className="relative text-[10px] sm:text-xs font-black uppercase tracking-[0.25em] text-emerald-100">
+                  Menuju {status.berikut.name}{status.berikut.besok && " besok"}
+                </p>
+                <p role="timer" className="relative text-5xl sm:text-7xl font-black tabular-nums tracking-tighter my-2 sm:my-3">
+                  {formatHitungMundur(status.berikut.sisaDetik)}
+                </p>
+                <p className="relative text-emerald-100 text-xs sm:text-sm font-bold">
+                  pukul {status.berikut.time} {labelZonaWaktu(data?.timeZone)}
+                  {status.berlangsung && <> &middot; Sekarang waktu {status.berlangsung}</>}
+                </p>
+              </div>
+            )}
+
             {/* Prayer Times List */}
             <div className="grid grid-cols-1 gap-3 sm:gap-4 max-w-2xl mx-auto">
-              {sholatList.map((item) => (
-                <div 
-                  key={item.name}
-                  className="bg-white p-5 sm:p-6 rounded-2xl sm:rounded-[2rem] border border-transparent hover:border-emerald-300 hover:shadow-xl hover:-translate-y-1 transition-all flex items-center justify-between group shadow-sm"
-                >
-                  <div className="flex items-center gap-4 sm:gap-6">
-                    <div className="w-11 h-11 sm:w-14 sm:h-14 bg-slate-50 text-slate-400 rounded-xl sm:rounded-2xl flex items-center justify-center group-hover:bg-emerald-600 group-hover:text-white transition-all duration-300 shadow-sm">
-                      <Clock size={24} />
+              {sholatList.map((item) => {
+                const isBerikut = status?.berikut.name === item.name;
+                const isBerlangsung = status?.berlangsung === item.name;
+                return (
+                  <div
+                    key={item.name}
+                    className={`bg-white p-5 sm:p-6 rounded-2xl sm:rounded-[2rem] border hover:border-emerald-300 hover:shadow-xl hover:-translate-y-1 transition-all flex items-center justify-between group shadow-sm ${isBerikut ? "border-emerald-400 ring-4 ring-emerald-100" : "border-transparent"}`}
+                  >
+                    <div className="flex items-center gap-4 sm:gap-6">
+                      <div className={`w-11 h-11 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl flex items-center justify-center group-hover:bg-emerald-600 group-hover:text-white transition-all duration-300 shadow-sm ${isBerikut ? "bg-emerald-600 text-white" : "bg-slate-50 text-slate-400"}`}>
+                        <Clock size={24} />
+                      </div>
+                      <div className="flex flex-col items-start gap-1">
+                        <span className="font-black text-slate-700 text-base sm:text-lg group-hover:text-emerald-700 transition-colors uppercase tracking-wider">{item.name}</span>
+                        {isBerikut && (
+                          <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest bg-emerald-600 text-white px-2 py-0.5 rounded-full">
+                            Berikutnya
+                          </span>
+                        )}
+                        {isBerlangsung && (
+                          <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">
+                            Sedang berlangsung
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <span className="font-black text-slate-700 text-base sm:text-lg group-hover:text-emerald-700 transition-colors uppercase tracking-wider">{item.name}</span>
+                    <div className="text-right px-2">
+                      <span className="text-2xl sm:text-4xl font-black text-emerald-600 tracking-tighter tabular-nums drop-shadow-sm">
+                        {item.time}
+                      </span>
+                    </div>
                   </div>
-                  <div className="text-right px-2">
-                    <span className="text-2xl sm:text-4xl font-black text-emerald-600 tracking-tighter tabular-nums drop-shadow-sm">
-                      {item.time}
-                    </span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
             
             <div className="text-center pt-6">
