@@ -12,8 +12,8 @@ export default function Hadith() {
   // Definisi pengelompokan perawi
   const categories = {
     "Sahihain": ["bukhari", "muslim"],
-    "Kutubus Sittah": ["bukhari", "muslim", "abu-daud", "tirmidzi", "nasai", "ibnu-majah"],
-    "Sunan": ["abu-daud", "tirmidzi", "nasai", "ibnu-majah", "darimi"],
+    "Kutubus Sittah": ["bukhari", "muslim", "abu-dawud", "tirmidzi", "nasai", "ibnu-majah"],
+    "Sunan": ["abu-dawud", "tirmidzi", "nasai", "ibnu-majah", "darimi"],
     "Musnad & Muwatta": ["ahmad", "malik"]
   };
 

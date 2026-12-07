@@ -16,10 +16,8 @@ export default function HadithList() {
     const fetchData = async () => {
       setLoading(true);
       setError(false);
-      const start = (page - 1) * limit + 1;
-      const end = page * limit;
-      
-      const result = await getHadithList(id, `${start}-${end}`);
+
+      const result = await getHadithList(id, page, limit);
       
       if (result && result.hadiths) {
         setData(result);
